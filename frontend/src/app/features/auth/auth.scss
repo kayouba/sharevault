@@ -1,0 +1,72 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.form-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 32px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.lead {
+  margin: 6px 0 0;
+  color: var(--sv-muted);
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 24px;
+}
+
+button[type='submit'] {
+  height: 44px;
+  margin-top: 8px;
+}
+
+.switch {
+  margin: 20px 0 0;
+  text-align: center;
+  color: var(--sv-muted);
+}
+
+.error {
+  color: var(--mat-sys-error);
+  margin: 0;
+}
+
+.info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #11683d;
+  background: #e3f6ec;
+}
+
+@media (max-width: 860px) {
+  :host {
+    grid-template-columns: 1fr;
+  }
+
+  app-auth-hero {
+    padding: 32px 24px;
+  }
+}

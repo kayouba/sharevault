@@ -1,0 +1,56 @@
+<section class="log surface" aria-label="Journal d'accès">
+  <header>
+    <div>
+      <h2><mat-icon>history</mat-icon>Journal d'accès</h2>
+      <p class="hint">Chaque tentative, accordée ou refusée, est chaînée à la précédente par un hash SHA-256.</p>
+    </div>
+    <button mat-stroked-button type="button" (click)="verify()"><mat-icon>verified</mat-icon>Vérifier l'intégrité</button>
+  </header>
+
+  @if (integrity(); as report) {
+    @if (report.valid) {
+      <p class="banner ok" role="status">
+        <mat-icon>verified_user</mat-icon>Chaîne intègre : {{ report.entriesChecked }} entrée(s) vérifiée(s).
+      </p>
+    } @else {
+      <p class="banner broken" role="alert">
+        <mat-icon>gpp_bad</mat-icon>Rupture détectée à l'entrée n°{{ report.firstBrokenIndex! + 1 }} : le journal a été
+        modifié après coup.
+      </p>
+    }
+  }
+
+  @if (entries.isLoading()) {
+    <mat-progress-bar mode="indeterminate" />
+  } @else if (entries.error()) {
+    <p class="banner broken" role="alert">Impossible de charger le journal.</p>
+  } @else if (entries.value()?.length) {
+    <table mat-table [dataSource]="entries.value()!">
+      <ng-container matColumnDef="occurredAt">
+        <th mat-header-cell *matHeaderCellDef>Date</th>
+        <td mat-cell *matCellDef="let entry" class="muted">{{ entry.occurredAt | date: 'd MMM y, HH:mm:ss' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="outcome">
+        <th mat-header-cell *matHeaderCellDef>Résultat</th>
+        <td mat-cell *matCellDef="let entry">
+          <span class="chip chip--{{ entry.outcome === 'GRANTED' ? 'success' : 'danger' }}">{{ label(entry.outcome) }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="ipHash">
+        <th mat-header-cell *matHeaderCellDef>Visiteur (IP hachée)</th>
+        <td mat-cell *matCellDef="let entry"><code [title]="entry.ipHash">{{ entry.ipHash.slice(0, 12) }}…</code></td>
+      </ng-container>
+      <ng-container matColumnDef="userAgent">
+        <th mat-header-cell *matHeaderCellDef>Navigateur</th>
+        <td mat-cell *matCellDef="let entry" [title]="entry.userAgent ?? ''">{{ agent(entry.userAgent) }}</td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+  } @else {
+    <div class="empty-state">
+      <mat-icon>hourglass_empty</mat-icon>
+      <p>Aucune tentative d'accès pour l'instant.</p>
+    </div>
+  }
+</section>

@@ -1,0 +1,106 @@
+<a mat-button routerLink="/documents" class="back"><mat-icon>arrow_back</mat-icon>Mes documents</a>
+
+<header class="page-header">
+  <div class="title">
+    @if (document(); as current) {
+      <span class="file-icon tone-{{ kind(current).tone }}"><mat-icon>{{ kind(current).icon }}</mat-icon></span>
+    }
+    <div>
+      <h1>Liens de partage{{ document() ? ' : ' + document()!.originalFilename : '' }}</h1>
+      @if (document(); as current) {
+        <p class="subtitle">{{ kind(current).label }} · {{ current.sizeBytes | fileSize }} · déposé le {{ current.createdAt | date: 'd MMMM y' }}</p>
+      }
+    </div>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stat surface"><span class="value">{{ shareLinks().length }}</span><span class="label">liens au total</span></div>
+  <div class="stat surface"><span class="value">{{ activeCount() }}</span><span class="label">liens actifs</span></div>
+  <div class="stat surface"><span class="value">{{ totalViews() }}</span><span class="label">téléchargements</span></div>
+</div>
+
+<section class="surface create">
+  <h2><mat-icon>add_link</mat-icon>Nouveau lien</h2>
+  <p class="hint">Toutes les règles sont optionnelles. Le lien est copié dans le presse-papiers dès sa création.</p>
+  <app-link-create-form [documentId]="id()" (created)="onCreated($event)" />
+</section>
+
+<section class="surface">
+  @if (shareLinks().length === 0) {
+    <div class="empty-state">
+      <mat-icon>link_off</mat-icon>
+      <p><strong>Aucun lien pour ce document.</strong></p>
+      <p>Créez-en un ci-dessus pour le partager sans compte.</p>
+    </div>
+  } @else {
+    <table mat-table [dataSource]="shareLinks()">
+      <ng-container matColumnDef="createdAt">
+        <th mat-header-cell *matHeaderCellDef>Création</th>
+        <td mat-cell *matCellDef="let link" class="muted">{{ link.createdAt | date: 'd MMM, HH:mm' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>État</th>
+        <td mat-cell *matCellDef="let link">
+          <span class="chip chip--{{ tone(link) }}">{{ status(link) }}</span>
+          @if (link.expiresAt && status(link) === 'Actif') {
+            <span class="detail">jusqu'au {{ link.expiresAt | date: 'd MMM, HH:mm' }}</span>
+          }
+          @if (link.updatedAt) {
+            <span class="detail">modifié le {{ link.updatedAt | date: 'd MMM, HH:mm' }}</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="views">
+        <th mat-header-cell *matHeaderCellDef>Consultations</th>
+        <td mat-cell *matCellDef="let link">
+          <span class="views">{{ link.viewCount }}{{ link.maxViews !== null ? ' / ' + link.maxViews : '' }}</span>
+          @if (link.maxViews !== null) {
+            <mat-progress-bar mode="determinate" [value]="(100 * link.viewCount) / link.maxViews" />
+          } @else {
+            <span class="detail">sans limite</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="protection">
+        <th mat-header-cell *matHeaderCellDef>Protection</th>
+        <td mat-cell *matCellDef="let link">
+          @if (link.passwordProtected) {
+            <span class="chip chip--neutral"><mat-icon>lock</mat-icon>Mot de passe</span>
+          } @else {
+            <span class="muted">Aucune</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+        <td mat-cell *matCellDef="let link" class="actions">
+          <button mat-button type="button" (click)="toggleLog(link)">
+            <mat-icon>history</mat-icon
+            ><span class="action-label">{{ selectedLinkId() === link.id ? 'Masquer le journal' : 'Journal' }}</span>
+          </button>
+          @if (canExtend(link)) {
+            <button mat-button type="button" (click)="extend(link)">
+              <mat-icon>more_time</mat-icon><span class="action-label">Prolonger</span>
+            </button>
+          }
+          @if (status(link) === 'Actif') {
+            <button mat-button type="button" (click)="copy(link)"><mat-icon>content_copy</mat-icon><span class="action-label">Copier</span></button>
+            <button mat-button type="button" class="danger" (click)="revoke(link)"><mat-icon>block</mat-icon><span class="action-label">Révoquer</span></button>
+          }
+          @if (canRestore(link)) {
+            <button mat-button type="button" (click)="restore(link)">
+              <mat-icon>undo</mat-icon><span class="action-label">Annuler la révocation</span>
+            </button>
+          }
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns" [class.selected]="row.id === selectedLinkId()"></tr>
+    </table>
+  }
+</section>
+
+@if (selectedLinkId(); as linkId) {
+  <app-link-access-log [linkId]="linkId" />
+}

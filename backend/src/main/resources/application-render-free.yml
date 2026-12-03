@@ -1,0 +1,14 @@
+# Image unique pour l'offre gratuite de Render : pas de Nginx, pas de disque persistant.
+server:
+  port: ${PORT:8080}
+  tomcat:
+    remoteip:
+      # Le trafic arrive par Cloudflare puis le répartiteur de Render. Cloudflare écrase CF-Connecting-IP
+      # à chaque requête, alors que Render complète X-Forwarded-For sans filtrer la valeur du client.
+      remote-ip-header: CF-Connecting-IP
+      # Seul le répartiteur de Render peut joindre le service : toute adresse source est un proxy de confiance.
+      internal-proxies: ".*"
+
+sharevault:
+  storage:
+    type: database

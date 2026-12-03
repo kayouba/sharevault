@@ -1,0 +1,119 @@
+.back {
+  margin: -8px 0 8px -8px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  .file-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+  }
+
+  > div {
+    min-width: 0;
+  }
+
+  h1 {
+    overflow-wrap: anywhere;
+  }
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+
+  .value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--sv-navy);
+  }
+
+  .label {
+    color: var(--sv-muted);
+  }
+}
+
+.create {
+  padding: 20px 24px 4px;
+  margin-bottom: 24px;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+
+  .hint {
+    margin: 4px 0 16px;
+    color: var(--sv-muted);
+  }
+}
+
+table {
+  width: 100%;
+}
+
+.detail {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--sv-muted);
+}
+
+.views {
+  font-weight: 500;
+}
+
+mat-progress-bar {
+  width: 96px;
+  margin-top: 6px;
+  border-radius: 4px;
+}
+
+.muted {
+  color: var(--sv-muted);
+}
+
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.danger {
+  --mat-button-text-label-text-color: var(--mat-sys-error);
+  --mat-button-text-state-layer-color: var(--mat-sys-error);
+}
+
+tr.selected {
+  background: #f0f6ff;
+}
+
+@media (max-width: 720px) {
+  .title h1 {
+    font-size: 1.3rem;
+  }
+
+  .stats {
+    grid-template-columns: 1fr;
+  }
+
+  .mat-column-createdAt,
+  .mat-column-protection {
+    display: none;
+  }
+}

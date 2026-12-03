@@ -1,0 +1,32 @@
+<form [formGroup]="form" (ngSubmit)="submit()" class="link-form">
+  <mat-form-field appearance="outline">
+    <mat-label>Expire le (optionnel)</mat-label>
+    <mat-icon matPrefix>event</mat-icon>
+    <input matInput type="datetime-local" formControlName="expiresAt" />
+    @if (form.controls.expiresAt.hasError('past')) {
+      <mat-error>La date doit être dans le futur</mat-error>
+    }
+  </mat-form-field>
+  <mat-form-field appearance="outline">
+    <mat-label>Consultations max (optionnel)</mat-label>
+    <mat-icon matPrefix>visibility</mat-icon>
+    <input matInput type="number" min="1" step="1" formControlName="maxViews" />
+    @if (form.controls.maxViews.invalid) {
+      <mat-error>Nombre entier positif attendu</mat-error>
+    }
+  </mat-form-field>
+  <mat-form-field appearance="outline">
+    <mat-label>Mot de passe (optionnel)</mat-label>
+    <mat-icon matPrefix>key</mat-icon>
+    <input matInput type="password" formControlName="password" autocomplete="new-password" />
+    @if (form.controls.password.invalid) {
+      <mat-error>Entre 8 et 72 caractères</mat-error>
+    }
+  </mat-form-field>
+  <button mat-flat-button type="submit" [disabled]="form.invalid || pending()">
+    <mat-icon>add</mat-icon>Créer le lien
+  </button>
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+</form>

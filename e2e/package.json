@@ -1,0 +1,12 @@
+{
+  "name": "sharevault-e2e",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "seed:demo": "node demo/seed-demo.mjs",
+    "screenshots": "node demo/screenshots.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

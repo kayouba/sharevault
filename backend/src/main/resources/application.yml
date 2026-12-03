@@ -1,0 +1,53 @@
+spring:
+  application:
+    name: sharevault
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: ${MAX_FILE_SIZE:10MB}
+      max-request-size: ${MAX_REQUEST_SIZE:11MB}
+
+server:
+  forward-headers-strategy: native
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+sharevault:
+  audit:
+    ip-hash-salt: ${IP_HASH_SALT}
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: sharevault
+    ttl: PT1H
+  storage:
+    # disk (volume monté) ou database (hébergement sans disque persistant).
+    type: ${STORAGE_TYPE:disk}
+    root: ${STORAGE_ROOT:./data/files}
+    max-file-size: ${MAX_FILE_SIZE:10MB}
+  rate-limit:
+    capacity: ${RATE_LIMIT_CAPACITY:30}
+    period: PT1M
+    max-tracked-clients: 10000

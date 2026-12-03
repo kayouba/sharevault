@@ -1,0 +1,14 @@
+# Contexte de render.Dockerfile (racine du dépôt) : ni secrets, ni dépendances, ni artefacts locaux.
+.env
+.git
+.github
+e2e
+docs
+**/node_modules
+**/target
+**/dist
+**/.angular
+**/data
+**/.DS_Store
+**/.idea
+**/.vscode

@@ -1,0 +1,69 @@
+<header class="page-header">
+  <div>
+    <h1>Mes documents</h1>
+    <p class="subtitle">
+      {{ page().totalElements }} document{{ page().totalElements > 1 ? 's' : '' }} · PDF, images, texte ou Word, 10 Mo
+      maximum
+    </p>
+  </div>
+  <input #fileInput type="file" hidden [accept]="acceptAttribute" (change)="onFileSelected(fileInput)" />
+  <button mat-flat-button type="button" [disabled]="uploading()" (click)="fileInput.click()">
+    <mat-icon>upload</mat-icon>
+    Déposer un document
+  </button>
+</header>
+
+<section class="surface">
+  @if (loading() || uploading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (page().totalElements === 0 && !loading()) {
+    <div class="empty-state">
+      <mat-icon>folder_open</mat-icon>
+      <p><strong>Aucun document pour l'instant.</strong></p>
+      <p>Déposez un fichier, puis créez des liens de partage à durée ou à usage limités.</p>
+    </div>
+  } @else {
+    <table mat-table [dataSource]="page().content">
+      <ng-container matColumnDef="originalFilename">
+        <th mat-header-cell *matHeaderCellDef>Nom</th>
+        <td mat-cell *matCellDef="let document">
+          <div class="file">
+            <span class="file-icon tone-{{ kind(document).tone }}"><mat-icon>{{ kind(document).icon }}</mat-icon></span>
+            <span class="file-text">
+              <a class="name" [routerLink]="['/documents', document.id]">{{ document.originalFilename }}</a>
+              <span class="meta">{{ kind(document).label }}</span>
+            </span>
+          </div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="sizeBytes">
+        <th mat-header-cell *matHeaderCellDef>Taille</th>
+        <td mat-cell *matCellDef="let document" class="muted">{{ document.sizeBytes | fileSize }}</td>
+      </ng-container>
+      <ng-container matColumnDef="createdAt">
+        <th mat-header-cell *matHeaderCellDef>Déposé le</th>
+        <td mat-cell *matCellDef="let document" class="muted">{{ document.createdAt | date: 'd MMM y, HH:mm' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+        <td mat-cell *matCellDef="let document" class="actions">
+          <a mat-stroked-button [routerLink]="['/documents', document.id]"><mat-icon>link</mat-icon><span class="action-label">Liens</span></a>
+          <button mat-button type="button" class="danger" (click)="remove(document)">
+            <mat-icon>delete</mat-icon><span class="action-label">Supprimer</span>
+          </button>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+    <mat-paginator
+      [length]="page().totalElements"
+      [pageIndex]="page().page"
+      [pageSize]="page().size"
+      [pageSizeOptions]="[10, 20, 50]"
+      (page)="onPage($event)"
+    />
+  }
+</section>

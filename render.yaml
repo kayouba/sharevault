@@ -1,0 +1,51 @@
+# Blueprint Render, offre gratuite : une image unique (API et front) et une base PostgreSQL.
+# Les secrets sont générés par Render à la création et ne figurent dans aucun fichier.
+# Limites de l'offre gratuite : mise en veille après 15 minutes sans visite (environ 1 min 30 au réveil),
+# base supprimée 30 jours après sa création, sans sauvegarde.
+
+databases:
+  - name: sharevault-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    databaseName: sharevault
+    user: sharevault
+    # Liste vide : aucune connexion depuis Internet, seulement par le réseau privé.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: sharevault
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./render.Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    # Redéploie seulement quand la CI GitHub Actions est verte.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: sharevault-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: sharevault-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: sharevault-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: sharevault-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: sharevault-db
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: IP_HASH_SALT
+        generateValue: true

@@ -1,0 +1,247 @@
+# ShareVault
+
+<!--
+  Badges à activer après la création du dépôt GitHub et du projet SonarCloud :
+  remplacer <utilisateur>/<depot> et <cle-sonar> puis retirer ce commentaire.
+
+[![CI](https://github.com/<utilisateur>/<depot>/actions/workflows/ci.yml/badge.svg)](https://github.com/<utilisateur>/<depot>/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=<cle-sonar>&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=<cle-sonar>)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=<cle-sonar>&metric=coverage)](https://sonarcloud.io/summary/new_code?id=<cle-sonar>)
+-->
+
+**Partage de documents à accès contrôlé, avec un journal d'accès vérifiable.**
+
+Un utilisateur dépose un document et crée des liens de partage soumis à des règles : date d'expiration, nombre de consultations, mot de passe, révocation immédiate. Chaque tentative d'accès, accordée ou refusée, est inscrite dans un journal chaîné par hash que le propriétaire peut vérifier.
+
+Le cœur du projet n'est pas l'upload : c'est **l'évaluation d'une autorisation à l'instant de la requête**, sûre quand plusieurs personnes cliquent en même temps, et **la preuve que le journal d'accès n'a pas été modifié**.
+
+Projet personnel de Kayou Ba : Java 21, Spring Boot 3, PostgreSQL, Angular, Docker, GitHub Actions.
+
+![Liens d'un document et journal d'accès vérifié](docs/screenshots/03-liens-et-journal.png)
+
+## Essayer la démo
+
+> Démonstration en ligne : **à venir** (hébergement Render, offre gratuite). Le premier chargement peut prendre une minute et demie, le temps que le service se réveille.
+
+Quatre comptes de démonstration sont déjà remplis, avec des documents, des liens dans tous les états possibles et des journaux d'accès. Mot de passe commun : **`ShareVault-Demo-2027`**
+
+| Compte | Profil | Ce que vous y verrez |
+|---|---|---|
+| `camille.laurent@demo.sharevault.test` | Avocate | Contrat protégé par mot de passe avec expiration, accord de confidentialité au quota atteint, note RGPD révoquée |
+| `thomas.mercier@demo.sharevault.test` | Responsable RH | Offre d'emploi très consultée, charte à durée courte, planning au quota partiel |
+| `ines.diallo@demo.sharevault.test` | Designer freelance | Maquette et palette en PNG, tentative avec un mauvais mot de passe dans le journal |
+| `lucas.bernard@demo.sharevault.test` | Trésorier d'association | Compte rendu consulté, budget révoqué avant tout accès |
+
+Mots de passe des liens protégés, à saisir côté visiteur : `Morel-2027!` (contrat de Camille) et `StudioNord-v3` (maquette d'Inès).
+
+Ces comptes sont publics : n'y déposez rien de personnel. Les données de démonstration sont recréées régulièrement. Vous pouvez aussi créer votre propre compte depuis la page d'inscription.
+
+## Scénario de démonstration : deux points de vue
+
+Ouvrez deux fenêtres côte à côte : une fenêtre normale pour **Camille, la propriétaire**, et une fenêtre de navigation privée pour **son client, le destinataire**, qui n'a pas de compte.
+
+| Étape | Camille (propriétaire) | Le client (fenêtre privée) |
+|---|---|---|
+| 1. Découvrir | Se connecte, ouvre « Contrat de prestation » : compteurs, liens, journal d'accès existant | |
+| 2. Partager | Crée un lien : expiration demain, **2** consultations, mot de passe `Signature-2027`. Le lien est copié automatiquement | |
+| 3. Ouvrir | | Colle l'URL : « Document protégé », le nom du fichier n'est pas révélé avant le mot de passe |
+| 4. Se tromper | | Saisit un mauvais mot de passe : « Mot de passe incorrect » |
+| 5. Télécharger | | Saisit `Signature-2027` : le PDF se télécharge |
+| 6. Suivre | Rafraîchit : **1 / 2**. Le journal montre le refus puis l'accès, avec le navigateur. « Vérifier l'intégrité » : chaîne intègre | |
+| 7. Épuiser | | Télécharge une deuxième fois, puis une troisième : « Quota atteint » |
+| 8. Prolonger | Clique sur « Prolonger » et passe le quota à 5 : même URL, le lien redevient actif | Recharge : le téléchargement fonctionne à nouveau |
+| 9. Révoquer | Révoque le lien | Recharge : « Lien indisponible » |
+| 10. Comparer | | Modifie une lettre du token dans l'URL : **exactement le même écran** |
+| 11. Se rattraper | Clique sur « Annuler » dans la notification (ou « Annuler la révocation », 10 minutes maximum) | Recharge : le lien fonctionne à nouveau |
+
+L'étape 10 est un choix de sécurité : un lien révoqué, expiré ou inexistant produit la même réponse, au même octet près. Quelqu'un qui teste des tokens au hasard ne peut pas savoir s'il est tombé sur un lien qui a existé.
+
+<details>
+<summary>Autres captures d'écran</summary>
+
+| Connexion | Mes documents |
+|---|---|
+| ![Connexion](docs/screenshots/01-connexion.png) | ![Mes documents](docs/screenshots/02-documents.png) |
+
+| Prolonger un lien | Page publique d'un lien protégé |
+|---|---|
+| ![Prolonger un lien](docs/screenshots/04-prolonger.png) | ![Page publique](docs/screenshots/05-page-publique.png) |
+
+</details>
+
+## Ce que le projet met en œuvre
+
+- **Concurrence.** Le compteur de consultations avance par un `UPDATE` conditionnel unique, jamais `SELECT` puis `UPDATE`. Un test lance 10 téléchargements simultanés sur un lien à une consultation : un seul passe.
+- **Journal chaîné.** Chaque entrée contient le hash SHA-256 de la précédente, sous verrou consultatif PostgreSQL. Un trigger interdit `UPDATE`, `DELETE` et `TRUNCATE`, et un endpoint recalcule la chaîne pour signaler la première rupture.
+- **Sécurité.** Réponse identique pour les refus qui révéleraient l'existence d'un lien, IP hachée par HMAC, type de fichier vérifié par sa signature binaire, limitation de débit, CSP stricte, aucun secret dans le dépôt.
+- **Logique métier isolée.** `AccessEvaluator` ne dépend ni de Spring Web ni de JPA, et reçoit une horloge injectée : les cas limites d'expiration se testent à la seconde près.
+- **Qualité.** 159 tests backend (unitaires, `@WebMvcTest`, intégration Testcontainers sur un vrai PostgreSQL), 62 tests Angular, 3 parcours Playwright. Checkstyle et seuil de couverture JaCoCo bloquants, CI GitHub Actions.
+- **Décisions documentées.** Les 15 choix d'architecture, leurs alternatives et leurs limites sont expliqués dans [docs/decisions.md](docs/decisions.md).
+
+## Fonctionnalités
+
+- Inscription et connexion (JWT).
+- Dépôt de documents (PDF, PNG, JPEG, TXT, DOCX, 10 Mo maximum), liste paginée, suppression qui révoque les liens actifs.
+- Liens de partage avec expiration, quota de consultations et mot de passe, tous optionnels.
+- Révocation immédiate, annulable pendant 10 minutes en cas d'erreur.
+- Prolongation d'un lien (date ou quota), y compris expiré ou épuisé, sans changer son URL.
+- Page publique de téléchargement, sans compte.
+- Journal d'accès par lien : résultat, date, IP hachée, navigateur, vérification d'intégrité.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    V[Navigateur] -->|HTTPS| N[Nginx<br/>fichiers Angular<br/>en-têtes de sécurité]
+    N -->|/api| B[Spring Boot<br/>JWT, règles d'accès,<br/>audit, limitation de débit]
+    B --> P[(PostgreSQL 16<br/>Flyway, trigger d'audit)]
+    B --> F[(Volume fichiers)]
+```
+
+C'est l'architecture lancée par Docker Compose. La démonstration en ligne utilise une variante adaptée à l'offre gratuite de Render (voir [Déploiement](#déploiement)).
+
+| Couche | Technologies |
+|---|---|
+| Backend | Java 21, Spring Boot 3.5, Spring Security (JWT HS256), Spring Data JPA, Flyway, MapStruct, Bucket4j, Springdoc OpenAPI |
+| Base | PostgreSQL 16 |
+| Frontend | Angular 22 (standalone, signals, zoneless), Angular Material, Reactive Forms |
+| Tests | JUnit 5, Mockito, AssertJ, Testcontainers, spring-security-test, Vitest, Playwright |
+| Qualité | Checkstyle, JaCoCo (80 % minimum sur `service`), ESLint, SonarCloud |
+| Infra | Dockerfiles multi-étapes non root, Docker Compose, GitHub Actions, Render |
+
+Le parcours d'un téléchargement public :
+
+1. `AccessEvaluator` applique les règles dans l'ordre : token inconnu, révoqué, expiré, quota atteint, mauvais mot de passe.
+2. Si l'accès est accordé, un `UPDATE` conditionnel unique consomme une consultation. Si aucune ligne n'est modifiée, une requête concurrente a gagné : le lien est relu pour journaliser le vrai motif.
+3. `AuditService` ajoute l'entrée en fin de chaîne du lien, sous verrou consultatif PostgreSQL.
+4. Le fichier est envoyé en pièce jointe, sans mise en cache.
+
+## Sécurité
+
+- Réponse strictement identique (404, même corps) pour un lien inexistant, révoqué ou expiré.
+- Incrément du compteur par `UPDATE` atomique, jamais `SELECT` puis `UPDATE`.
+- Prolongation et annulation de révocation sous verrou de ligne ; `@DynamicUpdate` pour qu'une modification n'écrase jamais une autre.
+- Annulation de révocation limitée à 10 minutes, et impossible pour un document supprimé.
+- Tokens de 32 octets tirés par `SecureRandom`, encodés en Base64 URL-safe.
+- Adresse IP jamais stockée ni journalisée en clair : HMAC-SHA256 avec un sel secret.
+- Journal en insertion seule : aucun endpoint de modification, trigger PostgreSQL contre `UPDATE`, `DELETE` et `TRUNCATE`.
+- Mots de passe des comptes et des liens hachés en BCrypt ; temps de réponse identique pour un email inconnu.
+- Type de fichier vérifié par sa signature binaire, pas par le type annoncé ; taille contrôlée pendant la copie.
+- Limitation de débit par IP hachée sur les endpoints publics et d'authentification.
+- Secrets uniquement par variables d'environnement.
+- Journaux Nginx sans adresse IP et sans token de partage.
+- CSP stricte sur les scripts, `Referrer-Policy: no-referrer` (les URL de partage sont des secrets), `X-Frame-Options: DENY`, `nosniff`. Le backend n'est pas exposé directement.
+
+## API
+
+Swagger UI : http://localhost:8080/swagger-ui.html une fois la stack lancée. Résumé :
+
+| Méthode | Chemin | Accès |
+|---|---|---|
+| POST | `/api/auth/register`, `/api/auth/login` | public |
+| GET | `/api/auth/me` | authentifié |
+| POST, GET | `/api/documents` | propriétaire |
+| GET, DELETE | `/api/documents/{id}` | propriétaire |
+| POST, GET | `/api/documents/{id}/links` | propriétaire |
+| PATCH | `/api/links/{id}/revoke`, `/api/links/{id}/extend`, `/api/links/{id}/restore` | propriétaire |
+| GET | `/api/links/{id}/access-log`, `/api/links/{id}/audit-integrity` | propriétaire |
+| GET | `/api/public/{token}` | public |
+| POST | `/api/public/{token}/download` | public |
+
+Les erreurs suivent la RFC 7807 (`application/problem+json`).
+
+## Lancer le projet en local
+
+Prérequis : Docker avec Docker Compose.
+
+```bash
+cp .env.example .env
+```
+
+Remplacer ensuite chaque valeur de `.env` par un secret aléatoire (par exemple `openssl rand -base64 48`), puis :
+
+```bash
+docker compose up --build
+```
+
+L'application est disponible sur http://localhost:8080. La stack refuse de démarrer si un secret manque.
+
+Pour remplir l'instance avec les comptes de démonstration (Node 22 ou plus récent) :
+
+```bash
+cd e2e && npm ci && DEMO_PASSWORD='ShareVault-Demo-2027' npm run seed:demo -- http://localhost:8080
+```
+
+Le script passe uniquement par l'API, comme un vrai client. Il génère de vrais fichiers PDF, PNG, DOCX et texte, et simule des consultations depuis plusieurs navigateurs. Le relancer ne crée pas de doublons. Avec Docker Compose, les fichiers sont stockés sur un volume : les documents de démonstration restent téléchargeables.
+
+Pour régénérer les captures d'écran du README sur une instance remplie :
+
+```bash
+cd e2e && npx playwright install chromium && DEMO_PASSWORD='ShareVault-Demo-2027' npm run screenshots -- http://localhost:8080
+```
+
+Développement du front avec rechargement à chaud :
+
+```bash
+cd frontend && npm start
+```
+
+Le serveur Angular (http://localhost:4200) relaie `/api` vers la stack Docker Compose (http://127.0.0.1:8080).
+
+## Tests
+
+```bash
+cd backend && ./mvnw verify
+```
+
+Checkstyle, 159 tests (unitaires, `@WebMvcTest`, intégration Testcontainers) et seuil JaCoCo. Docker doit tourner pour Testcontainers.
+
+```bash
+cd frontend && npm ci && npx ng lint && npx ng test --watch=false
+```
+
+```bash
+cd e2e && npm ci && npx playwright install chromium && npx playwright test
+```
+
+Les trois parcours Playwright tournent sur la stack lancée par `docker compose up` : lien à une consultation, lien protégé par mot de passe, révocation visible dans le journal.
+
+## Déploiement
+
+La démonstration tourne sur l'offre gratuite de Render, décrite dans [render.yaml](render.yaml) (Blueprint) :
+
+- `sharevault` : une image unique ([render.Dockerfile](render.Dockerfile)) où Spring Boot sert l'API et le front Angular, avec les mêmes en-têtes de sécurité que Nginx ;
+- `sharevault-db` : PostgreSQL 16, fermé aux connexions extérieures.
+
+L'offre gratuite n'a ni disque persistant ni réseau privé entrant : les fichiers sont donc stockés dans PostgreSQL (`STORAGE_TYPE=database`), et l'IP du visiteur est lue dans `CF-Connecting-IP`, que Cloudflare écrase à chaque requête. `JWT_SECRET` et `IP_HASH_SALT` sont générés par Render ; les accès à la base sont injectés depuis la base elle-même. Le service ne redéploie que si la CI est verte.
+
+Pour déployer : sur Render, « New » puis « Blueprint », choisir le dépôt, valider. Puis remplir la démo :
+
+```bash
+cd e2e && DEMO_PASSWORD='ShareVault-Demo-2027' npm run seed:demo -- https://<adresse-du-service>.onrender.com
+```
+
+Limites de l'offre gratuite : mise en veille après 15 minutes sans visite (environ une minute et demie pour le premier visiteur), base supprimée 30 jours après sa création et sans sauvegarde. Il faut alors recréer la base et relancer le seed.
+
+## Limites connues
+
+- **Journal d'audit.** Le chaînage prouve la cohérence interne du journal, pas son inviolabilité : un attaquant maître de la base peut désactiver le trigger et recalculer toute la chaîne. Une protection réelle exigerait un ancrage externe périodique du dernier hash.
+- **Tentatives sur un token inexistant.** Elles sont journalisées hors de toute chaîne, puisqu'elles ne concernent aucun lien.
+- **Comptes de démonstration publics.** Leur mot de passe est publié volontairement : n'importe qui peut y déposer un fichier ou supprimer un document. La démo est donc recréée régulièrement avec le seed.
+- **Limitation de débit en mémoire.** Elle suppose une seule instance du backend ; avec plusieurs instances, chaque instance aurait ses propres compteurs.
+- **DOCX.** Un DOCX est une archive ZIP : son contenu interne n'est pas vérifié. Le fichier est toujours servi en téléchargement et jamais interprété par le serveur.
+- **Fichiers orphelins.** Avec le stockage disque, si l'enregistrement en base échoue après l'écriture du fichier, celui-ci reste sur le disque sans être référencé. Le stockage en base, utilisé sur Render, n'a pas ce défaut.
+- **Affichage dans le front.** L'état d'un lien et le bouton d'annulation de révocation sont calculés avec l'horloge du navigateur ; la décision reste celle du serveur.
+- **CSP.** `style-src` autorise `'unsafe-inline'` pour les styles injectés par Angular Material.
+
+## Structure du dépôt
+
+```
+backend/          API Spring Boot, migrations Flyway, tests
+frontend/         application Angular, configuration Nginx
+e2e/              parcours Playwright, données de démonstration, captures d'écran
+docs/             decisions.md (choix techniques argumentés), captures
+render.yaml       Blueprint Render (démo gratuite)
+render.Dockerfile image unique API et front pour Render
+.github/          pipeline CI
+```

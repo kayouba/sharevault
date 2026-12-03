@@ -1,0 +1,74 @@
+<div class="brand">
+  <span class="logo"><mat-icon>shield_lock</mat-icon></span>
+  ShareVault
+</div>
+
+<section class="public-card surface">
+  @switch (state()) {
+    @case ('loading') {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    @case ('unavailable') {
+      <div class="status">
+        <span class="status-icon neutral"><mat-icon>link_off</mat-icon></span>
+        <h1>Lien indisponible</h1>
+        <p role="alert">Ce lien est introuvable ou n'est plus valide.</p>
+      </div>
+    }
+    @case ('exhausted') {
+      <div class="status">
+        <span class="status-icon warning"><mat-icon>do_not_disturb_on</mat-icon></span>
+        <h1>Quota atteint</h1>
+        <p role="alert">Ce lien a atteint son nombre maximal de consultations.</p>
+      </div>
+    }
+    @case ('error') {
+      <div class="status">
+        <span class="status-icon danger"><mat-icon>error</mat-icon></span>
+        <p class="error" role="alert">{{ error() }}</p>
+      </div>
+    }
+    @case ('downloaded') {
+      <div class="status">
+        <span class="status-icon success"><mat-icon>download_done</mat-icon></span>
+        <h1>C'est parti</h1>
+        <p role="status">Téléchargement lancé.</p>
+      </div>
+    }
+    @default {
+      <p class="eyebrow">Document partagé avec vous</p>
+      @if (info()?.filename; as filename) {
+        <div class="file">
+          <span class="file-icon tone-{{ kind().tone }}"><mat-icon>{{ kind().icon }}</mat-icon></span>
+          <div>
+            <p class="name">{{ filename }}</p>
+            <p class="meta">{{ kind().label }} · {{ info()!.sizeBytes! | fileSize }}</p>
+          </div>
+        </div>
+      } @else {
+        <div class="file">
+          <span class="file-icon tone-text"><mat-icon>lock</mat-icon></span>
+          <div>
+            <p class="name">Document protégé</p>
+            <p class="meta">Saisissez le mot de passe transmis par l'expéditeur.</p>
+          </div>
+        </div>
+      }
+      <form [formGroup]="form" (ngSubmit)="download()">
+        @if (state() === 'password') {
+          <mat-form-field appearance="outline">
+            <mat-label>Mot de passe du lien</mat-label>
+            <mat-icon matPrefix>key</mat-icon>
+            <input matInput type="password" formControlName="password" autocomplete="off" />
+          </mat-form-field>
+        }
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        <button mat-flat-button type="submit" [disabled]="pending()"><mat-icon>download</mat-icon>Télécharger</button>
+      </form>
+    }
+  }
+</section>
+
+<p class="footer"><mat-icon>verified_user</mat-icon>Chaque accès est journalisé pour le propriétaire du document.</p>
