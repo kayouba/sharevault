@@ -15,7 +15,8 @@ spring:
       # La base Neon gratuite s'endort après 5 minutes sans requête et dispose de 100 heures de calcul par mois.
       # Aucune connexion gardée ouverte au repos : la base peut s'endormir, et se réveille à la requête suivante.
       minimum-idle: 0
-      idle-timeout: 60s
+      # En millisecondes : Hikari est lié directement, sans conversion de durée.
+      idle-timeout: 60000
 
 sharevault:
   storage:
