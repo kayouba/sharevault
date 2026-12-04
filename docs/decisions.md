@@ -200,3 +200,20 @@ Les journaux Nginx n'enregistrent ni l'adresse IP ni le token des URL de partage
 - `@DynamicUpdate` sur `ShareLink` : un `UPDATE` ne réécrit que les colonnes modifiées. Sans lui, révoquer un lien chargé avant une prolongation concurrente réécrirait l'ancien quota. Un test Testcontainers reproduit ce cas, et échoue bien quand on retire l'annotation.
 
 **Conséquences.** Le destinataire garde son URL. Une révocation reste définitive passé 10 minutes. Le bouton d'annulation est affiché d'après l'horloge du navigateur, mais seul le serveur décide.
+
+## 16. Base chez Neon et service tenu éveillé
+
+**Contexte.** Sur l'offre gratuite de Render, le service s'endort après 15 minutes sans visite (une minute et demie d'attente au réveil) et la base est supprimée 30 jours après sa création. Pour une démonstration partagée sur un CV, les deux défauts sont gênants.
+
+**Choix.**
+- Base PostgreSQL chez Neon, en offre gratuite sans date d'expiration, jointe en TLS obligatoire (`DB_SSL_MODE=require`, `prefer` par défaut en local).
+- Un moniteur externe (UptimeRobot) appelle la page d'accueil toutes les 5 minutes : Render compte 750 heures gratuites par mois, assez pour un service allumé en continu.
+- La base, elle, doit pouvoir s'endormir : le quota gratuit de Neon est de 100 heures de calcul par mois, alors qu'une base allumée en continu en consommerait environ 186. D'où trois réglages :
+  - le moniteur appelle la page d'accueil, servie sans requête SQL ;
+  - le contrôle de santé de Render vise `/actuator/health/liveness`, qui n'inclut pas l'indicateur `db` (testé) ;
+  - en profil `render-free`, Hikari ne garde aucune connexion ouverte au repos (`minimum-idle: 0`).
+- Connexion à l'hôte direct de Neon, pas à son pooler PgBouncer : en mode transaction, celui-ci ne garantit pas la session dont Flyway a besoin.
+
+**Alternative écartée pour l'instant.** Une machine virtuelle gratuite chez Oracle Cloud ferait tourner le Docker Compose complet sans aucune de ces limites, mais demande d'administrer un serveur (mises à jour, pare-feu, certificat HTTPS). C'est l'évolution prévue.
+
+**Conséquences.** La première requête après un moment sans activité attend le réveil de la base, moins d'une seconde. Le stockage est limité à 1 Go, fichiers compris.

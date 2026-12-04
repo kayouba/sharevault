@@ -21,7 +21,7 @@ Projet personnel de Kayou Ba : Java 21, Spring Boot 3, PostgreSQL, Angular, Dock
 
 ## Essayer la démo
 
-> Démonstration en ligne : **[sharevault-9ea5.onrender.com](https://sharevault-9ea5.onrender.com)** (hébergement Render, offre gratuite). Le premier chargement peut prendre une minute et demie, le temps que le service se réveille.
+> Démonstration en ligne : **[sharevault-9ea5.onrender.com](https://sharevault-9ea5.onrender.com)** (hébergement Render et base Neon, offres gratuites).
 
 Quatre comptes de démonstration sont déjà remplis, avec des documents, des liens dans tous les états possibles et des journaux d'accès. Mot de passe commun : **`ShareVault-Demo-2027`**
 
@@ -76,7 +76,7 @@ L'étape 10 est un choix de sécurité : un lien révoqué, expiré ou inexistan
 - **Sécurité.** Réponse identique pour les refus qui révéleraient l'existence d'un lien, IP hachée par HMAC, type de fichier vérifié par sa signature binaire, limitation de débit, CSP stricte, aucun secret dans le dépôt.
 - **Logique métier isolée.** `AccessEvaluator` ne dépend ni de Spring Web ni de JPA, et reçoit une horloge injectée : les cas limites d'expiration se testent à la seconde près.
 - **Qualité.** 159 tests backend (unitaires, `@WebMvcTest`, intégration Testcontainers sur un vrai PostgreSQL), 62 tests Angular, 3 parcours Playwright. Checkstyle et seuil de couverture JaCoCo bloquants, CI GitHub Actions.
-- **Décisions documentées.** Les 15 choix d'architecture, leurs alternatives et leurs limites sont expliqués dans [docs/decisions.md](docs/decisions.md).
+- **Décisions documentées.** Les 16 choix d'architecture, leurs alternatives et leurs limites sont expliqués dans [docs/decisions.md](docs/decisions.md).
 
 ## Fonctionnalités
 
@@ -208,20 +208,23 @@ Les trois parcours Playwright tournent sur la stack lancée par `docker compose 
 
 ## Déploiement
 
-La démonstration tourne sur l'offre gratuite de Render, décrite dans [render.yaml](render.yaml) (Blueprint) :
+La démonstration tourne uniquement sur des offres gratuites :
 
-- `sharevault` : une image unique ([render.Dockerfile](render.Dockerfile)) où Spring Boot sert l'API et le front Angular, avec les mêmes en-têtes de sécurité que Nginx ;
-- `sharevault-db` : PostgreSQL 16, fermé aux connexions extérieures.
+- **Render**, décrit dans [render.yaml](render.yaml) (Blueprint) : une image unique ([render.Dockerfile](render.Dockerfile)) où Spring Boot sert l'API et le front Angular, avec les mêmes en-têtes de sécurité que Nginx ;
+- **Neon** : PostgreSQL 16 sans date d'expiration, joint en TLS obligatoire (`DB_SSL_MODE=require`) ;
+- **un moniteur externe** (UptimeRobot) qui appelle la page d'accueil toutes les 5 minutes, pour que le service ne s'endorme pas.
 
-L'offre gratuite n'a ni disque persistant ni réseau privé entrant : les fichiers sont donc stockés dans PostgreSQL (`STORAGE_TYPE=database`), et l'IP du visiteur est lue dans `CF-Connecting-IP`, que Cloudflare écrase à chaque requête. `JWT_SECRET` et `IP_HASH_SALT` sont générés par Render ; les accès à la base sont injectés depuis la base elle-même. Le service ne redéploie que si la CI est verte.
+L'offre gratuite de Render n'a ni disque persistant ni réseau privé entrant : les fichiers sont donc stockés dans PostgreSQL (`STORAGE_TYPE=database`), et l'IP du visiteur est lue dans `CF-Connecting-IP`, que Cloudflare écrase à chaque requête. `JWT_SECRET` et `IP_HASH_SALT` sont générés par Render ; les identifiants Neon sont saisis dans le tableau de bord de Render. Le service ne redéploie que si la CI est verte.
 
-Pour déployer : sur Render, « New » puis « Blueprint », choisir le dépôt, valider. Puis remplir la démo :
+La base Neon, elle, peut s'endormir : son quota gratuit (100 heures de calcul par mois) ne suffirait pas à la garder allumée en continu. Le contrôle de santé de Render vise donc `/actuator/health/liveness`, qui n'interroge pas la base, et le pool de connexions ne garde aucune connexion ouverte au repos. La base se réveille en moins d'une seconde à la première requête.
+
+Pour déployer : créer une base Neon (région Frankfurt, hôte direct sans `-pooler`), puis sur Render « New » et « Blueprint », choisir le dépôt et renseigner `DB_HOST`, `DB_NAME`, `DB_USERNAME` et `DB_PASSWORD`. Puis remplir la démo :
 
 ```bash
 cd e2e && DEMO_PASSWORD='ShareVault-Demo-2027' npm run seed:demo -- https://<adresse-du-service>.onrender.com
 ```
 
-Limites de l'offre gratuite : mise en veille après 15 minutes sans visite (environ une minute et demie pour le premier visiteur), base supprimée 30 jours après sa création et sans sauvegarde. Il faut alors recréer la base et relancer le seed.
+Limites des offres gratuites : 1 Go de stockage chez Neon, un dixième de CPU et 512 Mo de mémoire chez Render. Si le moniteur s'arrête, le service se rendort après 15 minutes sans visite et met environ une minute et demie à se réveiller.
 
 ## Limites connues
 
@@ -241,7 +244,7 @@ backend/          API Spring Boot, migrations Flyway, tests
 frontend/         application Angular, configuration Nginx
 e2e/              parcours Playwright, données de démonstration, captures d'écran
 docs/             decisions.md (choix techniques argumentés), captures
-render.yaml       Blueprint Render (démo gratuite)
+render.yaml       Blueprint Render (démo gratuite, base chez Neon)
 render.Dockerfile image unique API et front pour Render
 .github/          pipeline CI
 ```

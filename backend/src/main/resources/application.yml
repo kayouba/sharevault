@@ -2,7 +2,8 @@ spring:
   application:
     name: sharevault
   datasource:
-    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+    # prefer en local (Docker Compose sans TLS), require pour une base hébergée comme Neon.
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}?sslmode=${DB_SSL_MODE:prefer}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
   jpa:
@@ -34,6 +35,9 @@ management:
   endpoint:
     health:
       show-details: never
+      # /actuator/health/liveness dit si l'application tourne, sans interroger la base.
+      probes:
+        enabled: true
 
 sharevault:
   audit:

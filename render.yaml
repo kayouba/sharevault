@@ -1,17 +1,7 @@
-# Blueprint Render, offre gratuite : une image unique (API et front) et une base PostgreSQL.
-# Les secrets sont générés par Render à la création et ne figurent dans aucun fichier.
-# Limites de l'offre gratuite : mise en veille après 15 minutes sans visite (environ 1 min 30 au réveil),
-# base supprimée 30 jours après sa création, sans sauvegarde.
-
-databases:
-  - name: sharevault-db
-    plan: free
-    region: frankfurt
-    postgresMajorVersion: "16"
-    databaseName: sharevault
-    user: sharevault
-    # Liste vide : aucune connexion depuis Internet, seulement par le réseau privé.
-    ipAllowList: []
+# Blueprint Render, offre gratuite : une image unique (API et front). La base PostgreSQL est chez Neon (offre gratuite,
+# sans date d'expiration), car la base gratuite de Render est supprimée 30 jours après sa création.
+# Les secrets ne figurent dans aucun fichier : JWT et sel IP générés par Render, identifiants Neon saisis dans le tableau de bord.
+# Le service s'endort après 15 minutes sans visite : un moniteur externe appelle la page d'accueil toutes les 5 minutes.
 
 services:
   - type: web
@@ -21,30 +11,22 @@ services:
     region: frankfurt
     dockerfilePath: ./render.Dockerfile
     dockerContext: .
-    healthCheckPath: /actuator/health
+    # Liveness ne touche pas la base : les contrôles fréquents de Render ne l'empêchent pas de s'endormir.
+    healthCheckPath: /actuator/health/liveness
     # Redéploie seulement quand la CI GitHub Actions est verte.
     autoDeployTrigger: checksPass
     envVars:
+      # Hôte direct de Neon, sans le suffixe -pooler : Flyway a besoin d'une vraie session PostgreSQL.
       - key: DB_HOST
-        fromDatabase:
-          name: sharevault-db
-          property: host
-      - key: DB_PORT
-        fromDatabase:
-          name: sharevault-db
-          property: port
+        sync: false
       - key: DB_NAME
-        fromDatabase:
-          name: sharevault-db
-          property: database
+        sync: false
       - key: DB_USERNAME
-        fromDatabase:
-          name: sharevault-db
-          property: user
+        sync: false
       - key: DB_PASSWORD
-        fromDatabase:
-          name: sharevault-db
-          property: password
+        sync: false
+      - key: DB_SSL_MODE
+        value: require
       - key: JWT_SECRET
         generateValue: true
       - key: IP_HASH_SALT
