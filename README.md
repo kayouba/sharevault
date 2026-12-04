@@ -1,10 +1,12 @@
 # ShareVault
 
-<!--
-  Badges à activer après la création du dépôt GitHub et du projet SonarCloud :
-  remplacer <utilisateur>/<depot> et <cle-sonar> puis retirer ce commentaire.
+[![CI](https://github.com/kayouba/sharevault/actions/workflows/ci.yml/badge.svg)](https://github.com/kayouba/sharevault/actions/workflows/ci.yml)
+[![Démo en ligne](https://img.shields.io/badge/d%C3%A9mo-en%20ligne-2ea44f)](https://sharevault-9ea5.onrender.com)
 
-[![CI](https://github.com/<utilisateur>/<depot>/actions/workflows/ci.yml/badge.svg)](https://github.com/<utilisateur>/<depot>/actions/workflows/ci.yml)
+<!--
+  Badges SonarCloud à activer après la création du projet SonarCloud (secret SONAR_TOKEN) :
+  remplacer <cle-sonar> puis sortir ces lignes du commentaire.
+
 [![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=<cle-sonar>&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=<cle-sonar>)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=<cle-sonar>&metric=coverage)](https://sonarcloud.io/summary/new_code?id=<cle-sonar>)
 -->
@@ -75,7 +77,9 @@ L'étape 10 est un choix de sécurité : un lien révoqué, expiré ou inexistan
 - **Journal chaîné.** Chaque entrée contient le hash SHA-256 de la précédente, sous verrou consultatif PostgreSQL. Un trigger interdit `UPDATE`, `DELETE` et `TRUNCATE`, et un endpoint recalcule la chaîne pour signaler la première rupture.
 - **Sécurité.** Réponse identique pour les refus qui révéleraient l'existence d'un lien, IP hachée par HMAC, type de fichier vérifié par sa signature binaire, limitation de débit, CSP stricte, aucun secret dans le dépôt.
 - **Logique métier isolée.** `AccessEvaluator` ne dépend ni de Spring Web ni de JPA, et reçoit une horloge injectée : les cas limites d'expiration se testent à la seconde près.
-- **Qualité.** 159 tests backend (unitaires, `@WebMvcTest`, intégration Testcontainers sur un vrai PostgreSQL), 62 tests Angular, 3 parcours Playwright. Checkstyle et seuil de couverture JaCoCo bloquants, CI GitHub Actions.
+- **Qualité.** 165 tests backend (unitaires, `@WebMvcTest`, intégration Testcontainers sur un vrai PostgreSQL), 62 tests Angular, 3 parcours Playwright. Checkstyle et seuil de couverture JaCoCo bloquants.
+- **Intégration et déploiement continus.** Chaque push passe par 5 jobs GitHub Actions, dont les tests de bout en bout sur la stack Docker Compose complète ; Render ne redéploie que si tout est vert.
+- **Mise en production réelle, à coût nul.** Render pour l'application, Neon pour PostgreSQL, UptimeRobot pour la surveillance. Démarrage ramené de 5 min 30 à 1 min 30 sur un dixième de CPU (JIT C1, GC série, cache de classes CDS), base qui s'endort pour tenir dans son quota, secrets générés par l'hébergeur.
 - **Décisions documentées.** Les 16 choix d'architecture, leurs alternatives et leurs limites sont expliqués dans [docs/decisions.md](docs/decisions.md).
 
 ## Fonctionnalités
@@ -106,8 +110,8 @@ C'est l'architecture lancée par Docker Compose. La démonstration en ligne util
 | Base | PostgreSQL 16 |
 | Frontend | Angular 22 (standalone, signals, zoneless), Angular Material, Reactive Forms |
 | Tests | JUnit 5, Mockito, AssertJ, Testcontainers, spring-security-test, Vitest, Playwright |
-| Qualité | Checkstyle, JaCoCo (80 % minimum sur `service`), ESLint, SonarCloud |
-| Infra | Dockerfiles multi-étapes non root, Docker Compose, GitHub Actions, Render |
+| Qualité | Checkstyle, JaCoCo (80 % minimum sur `service`), ESLint, SonarCloud (prêt, activé par jeton) |
+| Infra | Dockerfiles multi-étapes non root, Docker Compose, GitHub Actions, Render, Neon, UptimeRobot |
 
 Le parcours d'un téléchargement public :
 
@@ -194,7 +198,7 @@ Le serveur Angular (http://localhost:4200) relaie `/api` vers la stack Docker Co
 cd backend && ./mvnw verify
 ```
 
-Checkstyle, 159 tests (unitaires, `@WebMvcTest`, intégration Testcontainers) et seuil JaCoCo. Docker doit tourner pour Testcontainers.
+Checkstyle, 165 tests (unitaires, `@WebMvcTest`, intégration Testcontainers) et seuil JaCoCo. Docker doit tourner pour Testcontainers.
 
 ```bash
 cd frontend && npm ci && npx ng lint && npx ng test --watch=false
@@ -206,7 +210,35 @@ cd e2e && npm ci && npx playwright install chromium && npx playwright test
 
 Les trois parcours Playwright tournent sur la stack lancée par `docker compose up` : lien à une consultation, lien protégé par mot de passe, révocation visible dans le journal.
 
+## Intégration continue
+
+Le pipeline [ci.yml](.github/workflows/ci.yml) tourne à chaque push et à chaque pull request :
+
+```mermaid
+flowchart LR
+    P[Push sur GitHub] --> B[Backend<br/>Checkstyle, 165 tests,<br/>seuil JaCoCo]
+    P --> F[Frontend<br/>ESLint, 62 tests,<br/>build de production]
+    B --> S[SonarCloud<br/>si un jeton est configuré]
+    B --> E[Bout en bout<br/>Docker Compose complet,<br/>3 parcours Playwright]
+    F --> E
+    E --> I[Images Docker<br/>backend, frontend,<br/>image Render]
+    I --> R[Render redéploie<br/>seulement si tout est vert]
+```
+
+- Les tests d'intégration démarrent un vrai PostgreSQL avec Testcontainers, sur le Docker du runner.
+- Le job de bout en bout génère des secrets jetables pour ce seul run, lance toute la stack et conserve les journaux et le rapport Playwright en cas d'échec.
+- Les trois images sont construites à chaque push sur `main`, y compris l'image unique de Render : un problème de build est vu avant le déploiement.
+
 ## Déploiement
+
+```mermaid
+flowchart LR
+    V[Visiteur] -->|HTTPS| C[Cloudflare<br/>répartiteur Render]
+    C --> R[Render, offre gratuite<br/>Spring Boot sert l'API<br/>et le front Angular]
+    R -->|TLS obligatoire| N[(Neon, offre gratuite<br/>PostgreSQL 16)]
+    U[UptimeRobot<br/>toutes les 5 minutes] -->|HEAD /| C
+    G[GitHub Actions] -->|CI verte| R
+```
 
 La démonstration tourne uniquement sur des offres gratuites :
 
@@ -225,6 +257,12 @@ cd e2e && DEMO_PASSWORD='ShareVault-Demo-2027' npm run seed:demo -- https://<adr
 ```
 
 Limites des offres gratuites : 1 Go de stockage chez Neon, un dixième de CPU et 512 Mo de mémoire chez Render. Si le moniteur s'arrête, le service se rendort après 15 minutes sans visite et met environ une minute et demie à se réveiller.
+
+Trois problèmes rencontrés pendant la mise en ligne, et ce qui les empêche de revenir :
+
+- **Démarrage de 5 min 30 sur un dixième de CPU**, mesuré avec `docker run --cpus=0.1 --memory=512m`. Corrigé par le JIT C1, le GC série et un cache CDS créé pendant le build : 1 min 30 et 185 Mo.
+- **Build Render en échec** : `idle-timeout: 60s` est lié directement sur Hikari, qui attend des millisecondes. Le job « Images Docker » l'a aussi détecté ; un test démarre désormais l'application avec le profil `render-free`.
+- **Fausse alerte d'indisponibilité** : UptimeRobot vérifie en `HEAD`, que Spring Security refusait sur les pages publiques autorisées en `GET`. Corrigé et couvert par un test.
 
 ## Limites connues
 
