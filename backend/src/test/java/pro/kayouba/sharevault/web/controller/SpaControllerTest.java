@@ -1,6 +1,7 @@
 package pro.kayouba.sharevault.web.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,6 +43,16 @@ class SpaControllerTest {
                 .andExpect(header().string("X-Frame-Options", "DENY"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().exists("Permissions-Policy"));
+    }
+
+    @Test
+    void headRequestsFromUptimeMonitorsAreAllowed() throws Exception {
+        mvc.perform(head("/login")).andExpect(status().isOk());
+    }
+
+    @Test
+    void headOnTheApiStaysProtected() throws Exception {
+        mvc.perform(head("/api/documents")).andExpect(status().isUnauthorized());
     }
 
     @Test

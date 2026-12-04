@@ -36,6 +36,9 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, FRONTEND_FILES).permitAll()
                         .requestMatchers(HttpMethod.GET, FRONTEND_ROUTES).permitAll()
+                        // HEAD est un GET sans corps : les moniteurs de disponibilité l'utilisent par défaut.
+                        .requestMatchers(HttpMethod.HEAD, FRONTEND_FILES).permitAll()
+                        .requestMatchers(HttpMethod.HEAD, FRONTEND_ROUTES).permitAll()
                         .anyRequest().authenticated())
                 // nosniff et X-Frame-Options: DENY sont déjà posés par défaut par Spring Security.
                 .headers(headers -> headers
